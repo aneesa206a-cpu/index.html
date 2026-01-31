@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Google</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #0e1621; color: white; margin: 0; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* واجهة القفل */
+        #lock { position: fixed; inset: 0; background: #0e1621; z-index: 9999; display: flex; align-items: center; justify-content: center; }
+        .lock-card { background: #17212b; padding: 30px; border-radius: 15px; text-align: center; width: 85%; max-width: 350px; }
+        
+        /* جعل حقل الأرقام يظهر كنقاط */
+        #passInput {
+            padding:12px; width:90%; background:#242f3d; color:#fff; border-radius:8px; 
+            border:1px solid #2b5278; text-align:center; font-size: 1.5rem;
+            -webkit-text-security: disc; /* تحويل الأرقام لنقاط سوداء */
+        }
+
+        .header { background: #17212b; padding: 12px; text-align: center; border-bottom: 1px solid #000; position: fixed; top: 0; width: 100%; z-index: 10; font-size: 1.4rem; font-weight: bold; }
+        .g-blue { color: #4285F4; } .g-red { color: #EA4335; } .g-yellow { color: #FBBC05; } .g-green { color: #34A853; }
+
+        #chat { flex: 1; padding: 70px 15px 120px 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; background: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'); background-attachment: fixed; }
+        
+        .msg { padding: 8px 15px; border-radius: 12px; max-width: 75%; word-wrap: break-word; font-size: 0.95rem; position: relative; box-shadow: 0 1px 2px rgba(0,0,0,0.3); }
+        .sent { align-self: flex-end; background: #2b5278; color: white; border-bottom-right-radius: 2px; }
+        .rcvd { align-self: flex-start; background: #182533; color: white; border-bottom-left-radius: 2px; }
+        
+        .sender-name { font-size: 0.7rem; margin-bottom: 2px; font-weight: bold; color: #40a7e3; }
+        .msg-time { font-size: 0.65rem; color: #a2acb4; margin-top: 4px; text-align: left; display: block; }
+        
+        .input-area { padding: 8px; background: #17212b; display: flex; flex-direction: column; position: fixed; bottom: 0; width: 100%; box-sizing: border-box; }
+        .input-row { display: flex; gap: 8px; align-items: center; }
+        
+        input[type="text"] { flex: 1; padding: 10px 15px; border-radius: 25px; border: none; background: #242f3d; color: white; outline: none; font-size: 1rem; }
+        .icon-btn { background: none; border: none; font-size: 1.4rem; cursor: pointer; color: #a2acb4; padding: 5px; }
+        .btn-send { color: #4285F4; font-weight: bold; font-size: 1rem; background: none; border: none; cursor: pointer; }
+
+        #emojiPicker { display: none; background: #17212b; padding: 10px; grid-template-columns: repeat(8, 1fr); gap: 5px; border-top: 1px solid #242f3d; max-height: 150px; overflow-y: auto; }
+        .emoji { font-size: 1.5rem; cursor: pointer; text-align: center; }
+    </style>
+</head>
+<body oncontextmenu="return false;">
+
+<div id="lock">
+    <div class="lock-card">
+        <h2><span class="g-blue">G</span><span class="g-red">o</span><span class="g-yellow">o</span><span class="g-blue">g</span><span class="g-green">l</span><span class="g-red">e</span></h2>
+        <input type="tel" id="passInput" autocomplete="off" placeholder="••••••••">
+        <br><br>
+        <button style="background:#4285F4; color:white; border:none; padding:12px 40px; border-radius:8px; width:100%; cursor:pointer;" onclick="checkPass()">Google Search</button>
+    </div>
+</div>
+
+<div class="header"><span class="g-blue">G</span><span class="g-red">o</span><span class="g-yellow">o</span><span class="g-blue">g</span><span class="g-green">l</span><span class="g-red">e</span></div>
+
+<div id="chat"></div>
+
+<div id="inputBox" class="input-area" style="display: none;">
+    <div id="emojiPicker"></div>
+    <div class="input-row">
+        <button class="icon-btn" onclick="toggleEmoji()">😊</button>
+        <input type="text" id="msgInput" placeholder="Write a message..." onkeypress="if(event.key==='Enter') send(event)">
+        <button class="btn-send" onmousedown="send(event)" ontouchstart="send(event)">إرسال</button>
+    </div>
+</div>
+
+<audio id="notifSound" src="https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3"></audio>
+
+<script>
+const TOKEN = '8489049509:AAE_B6c369VVYzcrmrX1swS4EDlaj0eOVIg';
+const GROUP_ID = '-5153197189';
+const MY_USER_ID = '6837507867'; 
+const PASS = "730757527";
+
+const emojis = ['❤️', '😘', '😍', '🌹', '😂', '😭', '🔥', '👍', '🙏', '🙄', '😴', '❤️‍🔥', '🤍', '✨', '🥺', '🌸'];
+let chatHistory = JSON.parse(localStorage.getItem('my_chat_backup')) || [];
+let lastUpdateId = 0;
+let isLocked = true;
+
+const picker = document.getElementById('emojiPicker');
+emojis.forEach(e => {
+    let span = document.createElement('span');
+    span.className = 'emoji';
+    span.innerText = e;
+    span.onclick = () => { document.getElementById('msgInput').value += e; };
+    picker.appendChild(span);
+});
+
+function toggleEmoji() {
+    picker.style.display = (picker.style.display === 'grid') ? 'none' : 'grid';
+}
+
+document.addEventListener("visibilitychange", () => { 
+    if (document.visibilityState === "hidden") {
+        document.getElementById('passInput').value = "";
+        lockApp(); 
+    }
+});
+
+function lockApp() {
+    isLocked = true;
+    document.getElementById('lock').style.display = 'flex';
+    document.getElementById('inputBox').style.display = 'none';
+}
+
+function checkPass() {
+    if(document.getElementById('passInput').value === PASS) {
+        isLocked = false;
+        document.getElementById('lock').style.display = 'none';
+        document.getElementById('inputBox').style.display = 'flex';
+        renderChat();
+    } else { alert("Search failed."); document.getElementById('passInput').value = ""; }
+}
+
+async function send(e) {
+    if(e) e.preventDefault(); // منع اختفاء الكيبورد
+    
+    const input = document.getElementById('msgInput');
+    const text = input.value.trim();
+    if(!text) return;
+
+    const time = new Date().toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'});
+    addMessageToHistory(Date.now(), text, 'me', time);
+    
+    input.value = '';
+    // إعادة التركيز فوراً للحقل ليظل الكيبورد مفتوحاً
+    setTimeout(() => input.focus(), 10);
+
+    await fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: GROUP_ID, text: text })
+    });
+}
+
+function addMessageToHistory(id, text, fromId, time) {
+    if (!chatHistory.some(m => m.id === id)) {
+        chatHistory.push({ id, text, fromId, time });
+        if(chatHistory.length > 50) chatHistory.shift();
+        localStorage.setItem('my_chat_backup', JSON.stringify(chatHistory));
+        renderChat();
+    }
+}
+
+async function fetchUpdates(isInitial) {
+    try {
+        const res = await fetch(`https://api.telegram.org/bot${TOKEN}/getUpdates?offset=${lastUpdateId + 1}`);
+        const data = await res.json();
+        if(data.ok && data.result) {
+            data.result.forEach(u => {
+                const m = u.message;
+                if(m && m.chat.id == GROUP_ID && m.text) {
+                    const time = new Date(m.date * 1000).toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'});
+                    if(addMessageToHistory(m.message_id, m.text, m.from.id, time)) {
+                        if(!isInitial && String(m.from.id) === String(MY_USER_ID)) document.getElementById('notifSound').play();
+                    }
+                }
+                lastUpdateId = u.update_id;
+            });
+        }
+    } catch(e) {}
+}
+
+function renderChat() {
+    const chatElement = document.getElementById('chat');
+    chatElement.innerHTML = chatHistory.map(m => {
+        const isFromYou = (m.fromId === 'me' || String(m.fromId) !== String(MY_USER_ID));
+        return `<div class="msg ${isFromYou ? 'sent' : 'rcvd'}">
+            <div class="sender-name">${isFromYou ? 'أنا' : 'هي'}</div>
+            ${m.text}
+            <span class="msg-time">${m.time}</span>
+        </div>`;
+    }).join('');
+    chatElement.scrollTop = chatElement.scrollHeight;
+}
+
+setInterval(() => { if(!isLocked) fetchUpdates(false); }, 3000);
+fetchUpdates(true);
+</script>
+</body>
+</html>
